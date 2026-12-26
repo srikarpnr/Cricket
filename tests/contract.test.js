@@ -390,3 +390,28 @@ describe('abuse limits', () => {
     assert.equal(ballsOf(msgs)[0].seq, msgs[0].since + 1);
   });
 });
+
+describe('ask the match and summaries', () => {
+  test('POST /ask returns an answer, even with the AI switched off', async () => {
+    const res = await api(app.base, 'POST', '/api/matches/demo/ask', { body: { question: 'who is the top scorer?' } });
+    assert.equal(res.status, 200);
+    assert.equal(typeof res.body.answer, 'string');
+    assert.ok(res.body.answer.length > 0);
+  });
+
+  test('POST /ask rejects an empty or huge question', async () => {
+    assert.equal((await api(app.base, 'POST', '/api/matches/demo/ask', { body: { question: '' } })).status, 400);
+    assert.equal((await api(app.base, 'POST', '/api/matches/demo/ask', { body: { question: 'x'.repeat(301) } })).status, 400);
+  });
+
+  test('when an innings ends a summary with 3 highlights is stored and served', async () => {
+    let summaries = [];
+    for (let i = 0; i < 300 && !summaries.length; i += 1) {
+      summaries = (await api(app.base, 'GET', '/api/matches/demo/summaries')).body.summaries;
+      if (!summaries.length) await sleep(100);
+    }
+    assert.ok(summaries.length, 'no innings summary appeared');
+    assert.equal(summaries[0].highlights.length, 3);
+    assert.ok(summaries[0].summary.length > 10);
+  });
+});
