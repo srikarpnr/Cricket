@@ -43,7 +43,7 @@ authRoutes.post('/signup', async (req, res) => {
 authRoutes.post('/login', async (req, res) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
   const password = String(req.body?.password ?? '');
-  const key = `${req.ip}|${email}`;
+  const key = `${req.ip}|${email.slice(0, 160)}`;
   // The attempt is counted before the slow password check, so parallel guesses cannot all pass
   // the limit together; a correct password hands the slot back.
   const lock = failedLogins.hit(key);

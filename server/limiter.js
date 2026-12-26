@@ -1,5 +1,6 @@
 // Sliding-window limiter kept in memory. It runs synchronously, so parallel requests from the
-// same key are counted one by one and cannot slip past the limit together.
+// same key are counted one by one and cannot slip past the limit together. Memory is bounded by
+// maxKeys; a full limiter refuses new keys (fails closed).
 // shortcut: counts are per instance; behind a load balancer with several instances move this to Redis.
 export function createLimiter({ limit, windowMs, maxKeys = 50_000, now = Date.now }) {
   const hits = new Map();
@@ -21,11 +22,13 @@ export function createLimiter({ limit, windowMs, maxKeys = 50_000, now = Date.no
   function hit(key) {
     const result = check(key);
     if (!result.ok) return result;
-    const list = [...recent(key), now()];
-    hits.delete(key);
-    hits.set(key, list);
-    // Memory stays bounded however many addresses show up: the least recently used key goes first.
-    if (hits.size > maxKeys) hits.delete(hits.keys().next().value);
+    if (!hits.has(key) && hits.size >= maxKeys) {
+      for (const k of hits.keys()) recent(k);
+      // Still full of live counters: refuse the newcomer rather than forget someone's limit,
+      // otherwise flooding with fresh keys would wipe a lockout.
+      if (hits.size >= maxKeys) return { ok: false, retryAfterMs: windowMs };
+    }
+    hits.set(key, [...recent(key), now()]);
     return result;
   }
 

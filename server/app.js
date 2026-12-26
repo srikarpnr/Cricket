@@ -15,6 +15,7 @@ import { chatRoutes } from './routes/chat.js';
 import { createCommentary } from './commentary.js';
 import { askRoutes } from './routes/ask.js';
 import { createSummaries } from './summary.js';
+import { pushRoutes, pushWicket } from './push.js';
 
 const clientDir = path.resolve(import.meta.dirname, '../client');
 
@@ -32,6 +33,7 @@ function buildApp({ bus }) {
   app.use('/api/matches/:id', predictionRoutes);
   app.use('/api/matches/:id', chatRoutes({ bus }));
   app.use('/api/matches/:id', askRoutes);
+  app.use('/api/push', pushRoutes());
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', (err, req, res, next) => {
@@ -75,7 +77,7 @@ export async function start({ port }) {
     matchId: 'demo',
     bus,
     intervalMs: Number(process.env.SIM_INTERVAL_MS) || 2500,
-    onBall: [(ball) => scoreOver(bus, ball), createCommentary({ bus }), createSummaries({ bus })],
+    onBall: [(ball) => scoreOver(bus, ball), createCommentary({ bus }), createSummaries({ bus }), pushWicket],
   });
   await simulator.ready;
   await new Promise((resolve) => server.listen(port, resolve));

@@ -415,3 +415,17 @@ describe('ask the match and summaries', () => {
     assert.ok(summaries[0].summary.length > 10);
   });
 });
+
+describe('push subscriptions', () => {
+  test('the public VAPID key is served when push is configured', async () => {
+    const res = await api(app.base, 'GET', '/api/push/key');
+    assert.equal(res.status, 200);
+    assert.equal(res.body.publicKey, process.env.VAPID_PUBLIC_KEY);
+  });
+
+  test('a subscription pointing anywhere but a push service is refused', async () => {
+    const body = { matchId: 'demo', subscription: { endpoint: 'https://169.254.169.254/latest', keys: { p256dh: 'x', auth: 'y' } } };
+    assert.equal((await api(app.base, 'POST', '/api/push/subscribe', { body })).status, 400);
+    assert.equal((await api(app.base, 'POST', '/api/push/subscribe', { body: { matchId: 'demo' } })).status, 400);
+  });
+});

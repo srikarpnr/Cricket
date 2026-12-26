@@ -44,12 +44,13 @@ test('release gives back the most recent hit', () => {
   assert.equal(limiter.check('k').ok, true);
 });
 
-test('the number of tracked keys is bounded: the oldest key is dropped first', () => {
-  const limiter = createLimiter({ limit: 1, windowMs: 60_000, maxKeys: 2, now: () => 0 });
-  limiter.hit('a');
-  limiter.hit('b');
-  limiter.hit('c');
-  assert.equal(limiter.check('a').ok, true, 'a was evicted');
-  assert.equal(limiter.check('b').ok, false);
-  assert.equal(limiter.check('c').ok, false);
+test('a full limiter never forgets a live counter: new keys are refused instead', () => {
+  let now = 0;
+  const limiter = createLimiter({ limit: 1, windowMs: 60_000, maxKeys: 2, now: () => now });
+  limiter.hit('victim');
+  limiter.hit('flood-1');
+  assert.equal(limiter.hit('flood-2').ok, false, 'no room: the new key is refused');
+  assert.equal(limiter.check('victim').ok, false, 'the victim is still locked');
+  now = 60_001;
+  assert.equal(limiter.hit('flood-2').ok, true, 'expired counters make room again');
 });

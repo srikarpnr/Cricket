@@ -1,9 +1,14 @@
 import mongoose from 'mongoose';
 import WebSocket from 'ws';
+import { generateVAPIDKeys } from 'web-push';
 
 // The contract suite runs the real server (API, hub and a fast simulator) against a throwaway database.
 export async function startTestServer() {
+  const vapid = generateVAPIDKeys();
   Object.assign(process.env, {
+    VAPID_PUBLIC_KEY: vapid.publicKey,
+    VAPID_PRIVATE_KEY: vapid.privateKey,
+    VAPID_SUBJECT: 'mailto:test@example.com',
     MONGODB_URI: process.env.TEST_MONGODB_URI ?? 'mongodb://127.0.0.1:27017/krikbuzz_test',
     JWT_SECRET: 'test-secret',
     ADMIN_EMAIL: 'admin@test.dev',
