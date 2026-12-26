@@ -21,3 +21,11 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
     process.exit(0);
   });
 }
+
+// shortcut: Render's free plan sleeps after 15 idle minutes, which would stop the always-live
+// match; pinging our own public URL every 10 minutes keeps it awake. Remove on a paid plan.
+if (process.env.RENDER_EXTERNAL_URL) {
+  setInterval(() => {
+    fetch(`${process.env.RENDER_EXTERNAL_URL}/api/health`).catch((err) => console.error('Keep-awake ping failed:', err.message));
+  }, 10 * 60_000);
+}
