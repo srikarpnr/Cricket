@@ -20,7 +20,8 @@ export default function Login() {
     try {
       if (mode === 'signin') await login(form.email, form.password);
       else await signup(form.name, form.email, form.password);
-      navigate(location.state?.from ?? '/match/demo', { replace: true });
+      const from = location.state?.from;
+      navigate(from && from !== '/login' ? from : '/match/demo', { replace: true });
     } catch (err) {
       setError(err.message);
     } finally {

@@ -5,7 +5,7 @@ import { createLimiter } from '../limiter.js';
 import { moderate } from '../chat.js';
 import { loadMatch } from './matches.js';
 
-const publicMessage = (m) => ({ id: String(m._id), userName: m.userName, text: m.text, createdAt: m.createdAt });
+const publicMessage = (m) => ({ id: String(m._id), userId: String(m.userId), userName: m.userName, text: m.text, createdAt: m.createdAt });
 
 export function chatRoutes({ bus }) {
   const router = Router({ mergeParams: true });

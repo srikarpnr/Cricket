@@ -43,7 +43,7 @@ export default function Chat({ matchId, messages }) {
     <div className="panel-body chat">
       <ol className="messages" ref={listRef} role="log" aria-label="Fan chat">
         {messages.length ? messages.map((m) => (
-          <li key={m.id} className={`message${m.userName === user?.name ? ' message-mine' : ''}`}>
+          <li key={m.id} className={`message${m.userId === user?.id ? ' message-mine' : ''}`}>
             <span className="message-author">{m.userName}</span>
             <span className="message-text">{m.text}</span>
           </li>

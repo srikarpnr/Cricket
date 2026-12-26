@@ -15,6 +15,8 @@ export default function Feed({ balls, summaries }) {
   const current = summaries.filter((s) => s.game === latestGame);
   if (!balls.length) return <p className="empty">Waiting for the first ball. The feed fills in as soon as play starts.</p>;
   const newestFirst = [...balls].reverse();
+  // Only the newest balls can still be waiting for a line; older ones missed theirs while offline.
+  const pendingFrom = balls.at(-1).seq - 2;
 
   return (
     <div className="feed">
@@ -24,7 +26,9 @@ export default function Feed({ balls, summaries }) {
           <li key={b.seq} className={`ball${b.wicket ? ' ball-wicket' : ''}${b.endOfOver ? ' ball-over-end' : ''}`}>
             <BallToken ball={b} />
             <div className="ball-body">
-              <p className="ball-text">{b.commentary ?? <span className="muted">Commentary on the way…</span>}</p>
+              {b.commentary
+                ? <p className="ball-text">{b.commentary}</p>
+                : b.seq >= pendingFrom && <p className="ball-text muted">Commentary on the way…</p>}
               <p className="ball-meta">
                 <span className="ball-label">{b.label}</span> {b.bowler} to {b.striker}
                 {b.endOfOver && <span className="ball-over-score">{b.score.battingTeam} {b.score.runs}/{b.score.wickets}</span>}
