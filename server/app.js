@@ -45,7 +45,7 @@ function buildApp({ bus }) {
 async function serveClient(app) {
   if (process.env.NODE_ENV === 'production') {
     app.use(express.static(path.join(clientDir, 'dist'), { index: false }));
-    app.get('/*splat', (req, res) => res.sendFile(path.join(clientDir, 'dist', 'index.html')));
+    app.get('/{*splat}', (req, res) => res.sendFile(path.join(clientDir, 'dist', 'index.html')));
     return null;
   }
   if (process.env.NODE_ENV === 'test') return null;
