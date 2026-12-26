@@ -297,3 +297,58 @@ describe('predictions', () => {
     assert.deepEqual(points, [...points].sort((a, b) => b - a));
   });
 });
+
+describe('chat', () => {
+  test('a clean message is stored and broadcast to the match', async () => {
+    const fan = await signupFan(app.base, 'Chatty');
+    const sock = openSocket(`${app.wsBase}/ws?matchId=demo`);
+    await sock.opened;
+    const res = await api(app.base, 'POST', '/api/matches/demo/chat', { token: fan.token, body: { text: 'What a shot!' } });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.message.text, 'What a shot!');
+    const msgs = await sock.waitFor((m) => m.some((x) => x.type === 'chat'));
+    sock.ws.close();
+    assert.equal(msgs.find((x) => x.type === 'chat').message.userName, fan.user.name);
+    const history = await api(app.base, 'GET', '/api/matches/demo/chat');
+    assert.ok(history.body.messages.some((m) => m.text === 'What a shot!'));
+  });
+
+  test('abuse is blocked with 422 and never shown', async () => {
+    const fan = await signupFan(app.base, 'Rude');
+    const res = await api(app.base, 'POST', '/api/matches/demo/chat', { token: fan.token, body: { text: 'umpire is a chutiya' } });
+    assert.equal(res.status, 422);
+    const history = await api(app.base, 'GET', '/api/matches/demo/chat');
+    assert.ok(!history.body.messages.some((m) => m.text.includes('chutiya')));
+  });
+
+  test('six messages sent at once: five go through, the sixth is 429', async () => {
+    const fan = await signupFan(app.base, 'Spammer');
+    const send = (i) => api(app.base, 'POST', '/api/matches/demo/chat', { token: fan.token, body: { text: `message ${i}` } });
+    const statuses = (await Promise.all([1, 2, 3, 4, 5, 6].map(send))).map((r) => r.status).sort();
+    assert.deepEqual(statuses, [201, 201, 201, 201, 201, 429]);
+  });
+
+  test('chat needs a token and a non-empty message', async () => {
+    assert.equal((await api(app.base, 'POST', '/api/matches/demo/chat', { body: { text: 'hi' } })).status, 401);
+    const fan = await signupFan(app.base);
+    assert.equal((await api(app.base, 'POST', '/api/matches/demo/chat', { token: fan.token, body: { text: '   ' } })).status, 400);
+    assert.equal((await api(app.base, 'POST', '/api/matches/demo/chat', { token: fan.token, body: { text: 'x'.repeat(281) } })).status, 400);
+  });
+});
+
+describe('commentary', () => {
+  test('every ball gets a commentary line that never blocks the ball itself', async () => {
+    const sock = openSocket(`${app.wsBase}/ws?matchId=demo`);
+    const msgs = await sock.waitFor((m) => m.filter((x) => x.type === 'commentary').length >= 3);
+    sock.ws.close();
+    const line = msgs.find((x) => x.type === 'commentary');
+    assert.ok(line.text.length > 5);
+    assert.equal(line.seq, undefined);
+    assert.ok(Number.isInteger(line.ballSeq));
+    const ballIdx = msgs.findIndex((x) => x.type === 'ball' && x.seq === line.ballSeq);
+    const lineIdx = msgs.indexOf(line);
+    if (ballIdx !== -1) assert.ok(ballIdx < lineIdx, 'the ball must arrive before its commentary');
+    const stored = (await api(app.base, 'GET', `/api/matches/demo/balls?since=${line.ballSeq - 1}&limit=1`)).body.balls[0];
+    assert.equal(stored.commentary, line.text);
+  });
+});
