@@ -60,7 +60,7 @@ All bodies are JSON. Authenticated endpoints take `Authorization: Bearer <token>
 |---|---|---|
 | `GET /api/health` | none | `{ "status": "ok" }` |
 | `POST /api/auth/signup` `{email, password, name}` | none | `201 { token, user }`; `409` email taken; `400` invalid |
-| `POST /api/auth/login` `{email, password}` | none | `{ token, user }`; `401` wrong password; `429` after 10 failures |
+| `POST /api/auth/login` `{email, password}` | none | `{ token, user }`; `401` wrong password; `429` after 10 failures for one email or 50 from one address (10 minutes) |
 | `GET /api/auth/me` | fan | `{ user }` |
 | `GET /api/matches` | none | `{ matches: [{ id, title, teams, overs, status, game, lastSeq, score, nextOver }] }` |
 | `GET /api/matches/:id` | none | match summary, full scorecard of the current game, last 30 balls |

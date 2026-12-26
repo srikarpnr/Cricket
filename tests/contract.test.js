@@ -441,3 +441,16 @@ describe('push subscriptions: unsubscribe', () => {
     assert.equal((await api(app.base, 'POST', '/api/push/subscribe', { body })).status, 400);
   });
 });
+
+describe('login flood from one address', () => {
+  test('one address cannot spray wrong passwords across many emails', async () => {
+    let blockedAt = null;
+    for (let i = 0; i < 60 && blockedAt === null; i += 1) {
+      const res = await api(app.base, 'POST', '/api/auth/login', { body: { email: `spray-${i}@test.dev`, password: 'wrong-password' } });
+      if (res.status === 429) blockedAt = i;
+    }
+    assert.ok(blockedAt !== null && blockedAt <= 50, `never blocked (blockedAt=${blockedAt})`);
+    const fresh = await api(app.base, 'POST', '/api/auth/login', { body: { email: 'another-target@test.dev', password: 'guess' } });
+    assert.equal(fresh.status, 429);
+  });
+});

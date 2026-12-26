@@ -53,7 +53,7 @@ Moderation runs in layers. A normalised word list goes first: it undoes accents,
 - Rate limits:
   - chat: 5 messages per 10 seconds and 200 a day for each fan
   - Ask: 6 a minute; 100 a day for each signed-in fan; logged-out use gets 30 a day per address plus a shared daily budget
-  - login: 10 failed passwords per address and email per 10 minutes, counted before the password check so parallel guesses cannot all pass
+  - login: 10 failed passwords per address and email, and 50 per address across all emails, per 10 minutes; counted before the password check so parallel guesses cannot all pass
   - signup: a high limit per address
 - Admin rights are read from the database on every privileged call, not from the token.
 - Push endpoints must be HTTPS URLs of the real push services (no SSRF). Simulated outcomes use a CSPRNG, so fans cannot model them to win predictions.

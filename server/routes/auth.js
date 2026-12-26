@@ -8,6 +8,9 @@ export const authRoutes = Router();
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Only failed logins stay counted, so a fan who types the right password is never slowed down.
 const failedLogins = createLimiter({ limit: 10, windowMs: 10 * 60_000 });
+// An outer cap per address across all emails: one client cannot spray guesses over many accounts
+// or fill the per-email limiter with fresh keys.
+const failedLoginsPerAddress = createLimiter({ limit: 50, windowMs: 10 * 60_000 });
 // High enough for a test script creating many fans from one machine, low enough to stop a flood.
 const signups = createLimiter({ limit: 120, windowMs: 10 * 60_000 });
 
@@ -46,13 +49,19 @@ authRoutes.post('/login', async (req, res) => {
   const key = `${req.ip}|${email.slice(0, 160)}`;
   // The attempt is counted before the slow password check, so parallel guesses cannot all pass
   // the limit together; a correct password hands the slot back.
+  const outer = failedLoginsPerAddress.hit(req.ip);
+  if (!outer.ok) return tooMany(res, outer.retryAfterMs, 'Too many wrong passwords, try again later');
   const lock = failedLogins.hit(key);
-  if (!lock.ok) return tooMany(res, lock.retryAfterMs, 'Too many wrong passwords, try again later');
+  if (!lock.ok) {
+    failedLoginsPerAddress.release(req.ip);
+    return tooMany(res, lock.retryAfterMs, 'Too many wrong passwords, try again later');
+  }
   const user = password.length <= 128 ? await User.findOne({ email }) : null;
   if (!user || !(await checkPassword(password, user.passwordHash))) {
     return res.status(401).json({ error: 'Wrong email or password' });
   }
   failedLogins.release(key);
+  failedLoginsPerAddress.release(req.ip);
   res.json({ token: signToken(user), user: publicUser(user) });
 });
 
