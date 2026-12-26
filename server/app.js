@@ -2,11 +2,17 @@ import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import mongoose from 'mongoose';
+import { Match } from './db.js';
+import { createBus } from './bus.js';
+import { attachHub } from './hub.js';
+import { startSimulator } from './simulator.js';
+import { demoMatch } from './teams.js';
 import { authRoutes, seedAdmin } from './routes/auth.js';
+import { matchRoutes } from './routes/matches.js';
 
 const clientDir = path.resolve(import.meta.dirname, '../client');
 
-function buildApp() {
+function buildApp({ bus }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -14,6 +20,7 @@ function buildApp() {
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', authRoutes);
+  app.use('/api/matches', matchRoutes({ bus }));
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', (err, req, res, next) => {
@@ -37,20 +44,33 @@ async function serveClient(app) {
   return vite;
 }
 
+async function seedDemoMatch() {
+  const { _id, ...match } = demoMatch(Number(process.env.SIM_OVERS) || 10);
+  await Match.updateOne({ _id }, { $setOnInsert: match }, { upsert: true });
+}
+
 export async function start({ port }) {
   if (mongoose.connection.readyState !== 1) await mongoose.connect(process.env.MONGODB_URI);
   await mongoose.syncIndexes();
   await seedAdmin();
+  await seedDemoMatch();
 
-  const app = buildApp();
+  const bus = await createBus({ redisUrl: process.env.REDIS_URL });
+  const app = buildApp({ bus });
   const vite = await serveClient(app);
   const server = http.createServer(app);
+  const hub = attachHub(server, bus, { matchIds: (await Match.find().select('_id').lean()).map((m) => m._id) });
+  const simulator = startSimulator({ matchId: 'demo', bus, intervalMs: Number(process.env.SIM_INTERVAL_MS) || 2500 });
+  await simulator.ready;
   await new Promise((resolve) => server.listen(port, resolve));
 
   async function close() {
+    await simulator.stop();
+    await hub.close();
     await vite?.close();
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+    await bus.close();
   }
-  return { server, close };
+  return { server, bus, hub, simulator, close };
 }

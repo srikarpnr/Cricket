@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyBall, newGame, oversText, replay, runRate, scorecard } from '../server/cricket.js';
+import { applyBall, newGame, nextOverAfter, oversText, replay, runRate, scorecard } from '../server/cricket.js';
 
 const players = (prefix) => Array.from({ length: 11 }, (_, i) => `${prefix}${i + 1}`);
 const match = { overs: 2, teams: [{ name: 'Tigers', short: 'TIG', players: players('T') }, { name: 'Kings', short: 'KIN', players: players('K') }] };
@@ -156,5 +156,21 @@ describe('innings and match end', () => {
     record({ extraType: 'wide', extras: 1, legal: false });
     record({ wicket: { kind: 'bowled', playerOut: current(live).striker } });
     assert.deepEqual(scorecard(replay(match, 1, balls)), scorecard(live));
+  });
+});
+
+describe('nextOverAfter', () => {
+  test('mid-over and end-of-over both point at the following over', () => {
+    assert.deepEqual(nextOverAfter({ game: 3, innings: 1, over: 4, endOfOver: false }), { game: 3, innings: 1, over: 5 });
+    assert.deepEqual(nextOverAfter({ game: 3, innings: 1, over: 4, endOfOver: true }), { game: 3, innings: 1, over: 5 });
+  });
+
+  test('end of innings moves to over 0 of the second innings, end of game to the next game', () => {
+    assert.deepEqual(nextOverAfter({ game: 3, innings: 1, over: 9, endOfInnings: true }), { game: 3, innings: 2, over: 0 });
+    assert.deepEqual(nextOverAfter({ game: 3, innings: 2, over: 7, endOfInnings: true, endOfGame: true }), { game: 4, innings: 1, over: 0 });
+  });
+
+  test('before the first ball it is game 1, innings 1, over 0', () => {
+    assert.deepEqual(nextOverAfter(null), { game: 1, innings: 1, over: 0 });
   });
 });

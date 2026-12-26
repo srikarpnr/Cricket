@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import jwt from 'jsonwebtoken';
+import { User } from './db.js';
 
 const scrypt = promisify(crypto.scrypt);
 
@@ -45,12 +46,16 @@ export function optionalAuth(req, res, next) {
   next();
 }
 
-// Roles are checked on the server from the signed token; the client never decides who is an admin.
+// Roles are read from the database on every privileged call, not from the token, so a demoted
+// admin loses access at once instead of when the token expires.
 export function requireRole(role) {
-  return (req, res, next) => {
-    req.user = verifyToken(bearer(req));
-    if (!req.user) return res.status(401).json({ error: 'Please log in' });
-    if (req.user.role !== role) return res.status(403).json({ error: 'Admins only' });
+  return async (req, res, next) => {
+    const claims = verifyToken(bearer(req));
+    if (!claims) return res.status(401).json({ error: 'Please log in' });
+    const user = await User.findById(claims.id).select('role name').lean();
+    if (!user) return res.status(401).json({ error: 'Please log in' });
+    if (user.role !== role) return res.status(403).json({ error: 'Admins only' });
+    req.user = { id: claims.id, role: user.role, name: user.name };
     next();
   };
 }

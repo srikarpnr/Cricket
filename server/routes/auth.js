@@ -1,10 +1,20 @@
 import { Router } from 'express';
 import { User } from '../db.js';
 import { checkPassword, hashPassword, publicUser, requireAuth, signToken } from '../auth.js';
+import { createLimiter } from '../limiter.js';
 
 export const authRoutes = Router();
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+// Only failed logins count, so a fan who types the right password is never slowed down.
+const failedLogins = createLimiter({ limit: 10, windowMs: 10 * 60_000 });
+// High enough for a test script creating many fans from one machine, low enough to stop a flood.
+const signups = createLimiter({ limit: 120, windowMs: 10 * 60_000 });
+
+function tooMany(res, retryAfterMs, message) {
+  res.set('Retry-After', String(Math.ceil(retryAfterMs / 1000)));
+  return res.status(429).json({ error: message });
+}
 
 function badRequest(message) {
   return Object.assign(new Error(message), { status: 400 });
@@ -17,6 +27,8 @@ authRoutes.post('/signup', async (req, res) => {
   if (!EMAIL.test(email) || email.length > 160) throw badRequest('Enter a valid email address');
   if (password.length < 8 || password.length > 128) throw badRequest('Password must be 8 to 128 characters');
   if (!name || name.length > 60) throw badRequest('Name must be 1 to 60 characters');
+  const limit = signups.hit(req.ip);
+  if (!limit.ok) return tooMany(res, limit.retryAfterMs, 'Too many sign-ups from this address, try again later');
 
   try {
     // Role is never read from the request: every signup is a fan.
@@ -30,8 +42,13 @@ authRoutes.post('/signup', async (req, res) => {
 
 authRoutes.post('/login', async (req, res) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
-  const user = await User.findOne({ email });
-  if (!user || !(await checkPassword(req.body?.password, user.passwordHash))) {
+  const password = String(req.body?.password ?? '');
+  const key = `${req.ip}|${email}`;
+  const lock = failedLogins.check(key);
+  if (!lock.ok) return tooMany(res, lock.retryAfterMs, 'Too many wrong passwords, try again later');
+  const user = password.length <= 128 ? await User.findOne({ email }) : null;
+  if (!user || !(await checkPassword(password, user.passwordHash))) {
+    failedLogins.hit(key);
     return res.status(401).json({ error: 'Wrong email or password' });
   }
   res.json({ token: signToken(user), user: publicUser(user) });

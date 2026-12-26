@@ -133,6 +133,14 @@ export function applyBall(state, ball) {
   return state;
 }
 
+// The first over that has not started yet, judged from the last stored ball.
+export function nextOverAfter(lastBall) {
+  if (!lastBall) return { game: 1, innings: 1, over: 0 };
+  if (lastBall.endOfGame) return { game: lastBall.game + 1, innings: 1, over: 0 };
+  if (lastBall.endOfInnings) return { game: lastBall.game, innings: lastBall.innings + 1, over: 0 };
+  return { game: lastBall.game, innings: lastBall.innings, over: lastBall.over + 1 };
+}
+
 export function replay(match, game, balls) {
   const state = newGame(match, game);
   for (const ball of balls) applyBall(state, ball);
