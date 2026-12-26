@@ -9,8 +9,11 @@ export const askRoutes = Router({ mergeParams: true });
 
 // Each question is a paid model call, so it is rate limited per fan (or per address when logged out).
 const limiter = createLimiter({ limit: 6, windowMs: 60_000 });
-// A daily ceiling too, so logged-out traffic cannot spend the shared AI budget that commentary needs.
-const daily = createLimiter({ limit: Number(process.env.ASK_DAILY_LIMIT) || 100, windowMs: 24 * 60 * 60_000 });
+// Signed-in fans get their own daily ceiling. Logged-out questions share one daily budget, so a
+// flood from anonymous addresses can never use up what signed-in fans or commentary need.
+const DAY = 24 * 60 * 60_000;
+const perFan = createLimiter({ limit: Number(process.env.ASK_DAILY_LIMIT) || 100, windowMs: DAY });
+const anonymous = createLimiter({ limit: Number(process.env.ASK_ANON_DAILY_LIMIT) || 1000, windowMs: DAY });
 
 askRoutes.post('/ask', optionalAuth, loadMatch, async (req, res) => {
   const question = String(req.body?.question ?? '').trim();
@@ -21,10 +24,11 @@ askRoutes.post('/ask', optionalAuth, loadMatch, async (req, res) => {
     res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
     return res.status(429).json({ error: 'Too many questions, wait a minute', retryAfterMs: limit.retryAfterMs });
   }
-  const today = daily.hit(who);
+  const today = req.user ? perFan.hit(req.user.id) : anonymous.hit('all');
   if (!today.ok) {
     res.set('Retry-After', String(Math.ceil(today.retryAfterMs / 1000)));
-    return res.status(429).json({ error: 'You have reached today\'s question limit', retryAfterMs: today.retryAfterMs });
+    const error = req.user ? 'You have reached today\'s question limit' : 'Sign in to keep asking today';
+    return res.status(429).json({ error, retryAfterMs: today.retryAfterMs });
   }
   res.json(await askMatch(req.match, question));
 });

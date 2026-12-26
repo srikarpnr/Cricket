@@ -43,3 +43,13 @@ test('release gives back the most recent hit', () => {
   limiter.release('k');
   assert.equal(limiter.check('k').ok, true);
 });
+
+test('the number of tracked keys is bounded: the oldest key is dropped first', () => {
+  const limiter = createLimiter({ limit: 1, windowMs: 60_000, maxKeys: 2, now: () => 0 });
+  limiter.hit('a');
+  limiter.hit('b');
+  limiter.hit('c');
+  assert.equal(limiter.check('a').ok, true, 'a was evicted');
+  assert.equal(limiter.check('b').ok, false);
+  assert.equal(limiter.check('c').ok, false);
+});
