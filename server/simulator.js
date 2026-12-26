@@ -9,6 +9,10 @@ const NO_BALL_RUNS = [[0, 60], [1, 25], [4, 10], [6, 5]];
 const DISMISSALS = [['caught', 50], ['bowled', 25], ['lbw', 15], ['stumped', 5], ['run out', 5]];
 export const FORCEABLE = OUTCOMES.map(([o]) => o);
 
+// Outcomes decide who wins predictions, so they come from a CSPRNG that fans cannot model,
+// not Math.random. Tests inject a seeded generator instead.
+const secureRandom = () => crypto.randomInt(2 ** 32) / 2 ** 32;
+
 function pick(table, rng) {
   const total = table.reduce((sum, [, w]) => sum + w, 0);
   let r = rng() * total;
@@ -26,7 +30,7 @@ function figures(inn, name) {
 
 // Picks the next delivery, applies it to `state` (mutating it) and returns the ball with its
 // end-of-over/innings/game flags and the score after it.
-export function deliver(state, rng = Math.random, forced = null) {
+export function deliver(state, rng = secureRandom, forced = null) {
   const inn = state.innings.at(-1);
   const bowlingTeam = state.match.teams[1 - inn.battingIdx];
   const over = Math.floor(inn.legalBalls / 6);
@@ -123,7 +127,7 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
     busy = true;
     try {
       if (state.complete) state = newGame(match, state.game + 1);
-      const doc = { matchId, seq: seq + 1, game: state.game, ...deliver(state, Math.random, forced), ts: new Date() };
+      const doc = { matchId, seq: seq + 1, game: state.game, ...deliver(state, secureRandom, forced), ts: new Date() };
       await Ball.create(doc);
       seq = doc.seq;
       bus.publish('ball', ballMessage(doc));
@@ -144,7 +148,10 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
     }, intervalMs);
   }
 
+  const releaseLease = () => Lease.updateOne({ _id: `sim:${matchId}`, owner }, { expiresAt: new Date(0) });
+
   async function renewLease() {
+    if (stopped) return;
     const now = new Date();
     try {
       await Lease.findOneAndUpdate(
@@ -152,15 +159,21 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
         { owner, expiresAt: new Date(now.getTime() + LEASE_MS) },
         { upsert: true },
       );
-      if (!leader) {
-        await load();
-        leader = true;
-        console.log(`Simulator for ${matchId}: this instance is the leader`);
-      }
     } catch (err) {
       // A live lease held by someone else makes the upsert collide on _id: we are a follower.
       if (err.code !== 11000) console.error('Lease renewal failed:', err.message);
       leader = false;
+      return;
+    }
+    if (leader || stopped) return;
+    try {
+      await load();
+      leader = true;
+      console.log(`Simulator for ${matchId}: this instance is the leader`);
+    } catch (err) {
+      // Holding the lease without a usable state would stall the match for every instance.
+      console.error('Could not load match state, giving up the lease:', err.message);
+      await releaseLease().catch(() => {});
     }
   }
 
@@ -190,7 +203,7 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
       unsubscribe();
       while (busy) await new Promise((resolve) => setTimeout(resolve, 20));
       // Hand over at once instead of making the next leader wait out the lease.
-      if (leader) await Lease.updateOne({ _id: `sim:${matchId}`, owner }, { expiresAt: new Date(0) });
+      if (leader) await releaseLease();
     },
   };
 }
