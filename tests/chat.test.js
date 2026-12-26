@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { blockedWord } from '../server/chat.js';
+import { blockedWord, moderate, verdictFrom } from '../server/chat.js';
 import { templateLine } from '../server/commentary.js';
 import { ungroundedNumbers } from '../server/grounding.js';
 import { newGame } from '../server/cricket.js';
@@ -29,5 +29,31 @@ test('every template commentary line is non-empty and states no number outside t
       assert.ok(line.length > 5, `empty line for ${outcome}`);
       assert.deepEqual(ungroundedNumbers(line, ball), [], `ungrounded number in: ${line}`);
     }
+  }
+});
+
+test('the word list sees through accents, hidden characters, leet and stretched letters', () => {
+  for (const text of ['FUUUCK off', 'ch​utiya', 'mådarchod', '5hit umpire', 'b!tch', 'g@ndu']) {
+    assert.ok(blockedWord(text), `missed: ${JSON.stringify(text)}`);
+  }
+});
+
+test('the AI must explicitly allow a message; anything else blocks it', () => {
+  assert.equal(verdictFrom({ allowed: true, reason: 'fine' }).allowed, true);
+  assert.equal(verdictFrom({ allowed: 'yes' }).allowed, false);
+  assert.equal(verdictFrom({}).allowed, false);
+  assert.equal(verdictFrom({ allowed: false, reason: 'abuse' }).reason, 'abuse');
+});
+
+test('an exhausted moderation budget closes chat instead of letting messages through unchecked', async () => {
+  process.env.OPENROUTER_API_KEY = 'test-key';
+  process.env.LLM_DAILY_CAP = '0';
+  try {
+    const verdict = await moderate('lovely cover drive');
+    assert.equal(verdict.allowed, false);
+    assert.equal(verdict.unavailable, true);
+  } finally {
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.LLM_DAILY_CAP;
   }
 });

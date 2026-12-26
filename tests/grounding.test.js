@@ -23,8 +23,17 @@ test('spelled-out numbers are checked too', () => {
   assert.deepEqual(ungroundedNumbers('a fifty for Arjun', facts), ['50']);
 });
 
-test('the parts of an over label count: over 3.1 allows 3 and 1', () => {
-  assert.deepEqual(ungroundedNumbers('first ball of the fourth over... no, over 3', { label: '3.1' }), ['4']);
+test('decimals are not split: 9.3 overs does not ground 3 wickets', () => {
+  assert.deepEqual(ungroundedNumbers('3 wickets down', { overs: '9.3' }), ['3']);
+  assert.deepEqual(ungroundedNumbers('after 9.3 overs', { overs: '9.3' }), []);
+});
+
+test('over and ball come from explicit fields', () => {
+  assert.deepEqual(ungroundedNumbers('first ball of the fourth over... no, over 3', { label: '3.1', over: 3, ball: 1 }), ['4']);
+});
+
+test('more number words are understood: dozen, teens, tens', () => {
+  assert.deepEqual(ungroundedNumbers('a dozen runs, then fifteen more and sixty in all', { runs: 12 }), ['15', '60']);
 });
 
 test('the question itself can be a source', () => {

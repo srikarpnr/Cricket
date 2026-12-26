@@ -27,6 +27,7 @@ export function chatRoutes({ bus }) {
     }
 
     const verdict = await moderate(text);
+    if (verdict.unavailable) return res.status(503).json({ error: verdict.reason });
     const doc = await ChatMessage.create({
       matchId: req.match._id,
       userId: req.user.id,

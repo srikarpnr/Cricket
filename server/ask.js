@@ -35,7 +35,7 @@ export async function askMatch(match, question) {
     const out = await chatJson([
       { role: 'system', content: `${SYSTEM}\n\nMATCH FACTS:\n${JSON.stringify(facts)}` },
       { role: 'user', content: JSON.stringify({ question }) },
-    ], { timeoutMs: 10_000, maxTokens: 200, temperature: 0 });
+    ], { purpose: 'ask', timeoutMs: 10_000, maxTokens: 200, temperature: 0 });
     const result = answerFrom(facts, question, out);
     if (!result.grounded) console.warn(`Ask: refused an answer with invented numbers: ${out.answer}`);
     return result;

@@ -35,6 +35,8 @@ export function templateLine(ball) {
 function deliveryFacts(ball) {
   return {
     ball: ball.label,
+    over: ball.over,
+    ballInOver: ball.ball,
     innings: ball.innings,
     bowler: ball.bowler,
     batter: ball.striker,
@@ -57,7 +59,7 @@ export async function aiLine(ball) {
         + 'Reply as JSON: {"line": "..."}',
     },
     { role: 'user', content: JSON.stringify(facts) },
-  ], { timeoutMs: 4000, maxTokens: 80, temperature: 0.8 });
+  ], { purpose: 'commentary', timeoutMs: 4000, maxTokens: 80, temperature: 0.8 });
   const line = String(out.line ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
   if (!line) throw new Error('Empty commentary line');
   const invented = ungroundedNumbers(line, facts);

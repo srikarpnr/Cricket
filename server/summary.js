@@ -57,7 +57,7 @@ async function aiSummary(facts) {
         + 'appear in them. Reply as JSON: {"summary": "2 sentences", "highlights": ["exactly 3 short highlights"]}',
     },
     { role: 'user', content: JSON.stringify(facts) },
-  ], { timeoutMs: 12_000, maxTokens: 300, temperature: 0.5 });
+  ], { purpose: 'summary', timeoutMs: 12_000, maxTokens: 300, temperature: 0.5 });
   const summary = String(out.summary ?? '').trim();
   const highlights = Array.isArray(out.highlights) ? out.highlights.map((h) => String(h).trim()).filter(Boolean) : [];
   if (!summary || highlights.length !== 3) throw new Error('Summary did not have a summary and exactly 3 highlights');
