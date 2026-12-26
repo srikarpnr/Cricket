@@ -150,8 +150,20 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
 
   const releaseLease = () => Lease.updateOne({ _id: `sim:${matchId}`, owner }, { expiresAt: new Date(0) });
 
+  let renewing = false;
+
   async function renewLease() {
-    if (stopped) return;
+    // One attempt at a time: a slow load must not overlap the next 3-second renewal.
+    if (stopped || renewing) return;
+    renewing = true;
+    try {
+      await claimAndLoad();
+    } finally {
+      renewing = false;
+    }
+  }
+
+  async function claimAndLoad() {
     const now = new Date();
     try {
       await Lease.findOneAndUpdate(
@@ -168,13 +180,20 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
     if (leader || stopped) return;
     try {
       await load();
-      leader = true;
-      console.log(`Simulator for ${matchId}: this instance is the leader`);
     } catch (err) {
       // Holding the lease without a usable state would stall the match for every instance.
       console.error('Could not load match state, giving up the lease:', err.message);
       await releaseLease().catch(() => {});
+      return;
     }
+    // The load took time; lead only if the lease is still ours, so two instances never both write.
+    const still = await Lease.updateOne(
+      { _id: `sim:${matchId}`, owner, expiresAt: { $gt: new Date() } },
+      { expiresAt: new Date(Date.now() + LEASE_MS) },
+    );
+    if (still.matchedCount !== 1 || stopped) return;
+    leader = true;
+    console.log(`Simulator for ${matchId}: this instance is the leader`);
   }
 
   async function restart() {

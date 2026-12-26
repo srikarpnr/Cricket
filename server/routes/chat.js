@@ -10,6 +10,8 @@ const publicMessage = (m) => ({ id: String(m._id), userName: m.userName, text: m
 export function chatRoutes({ bus }) {
   const router = Router({ mergeParams: true });
   const limiter = createLimiter({ limit: 5, windowMs: 10_000 });
+  // A daily ceiling per fan, so one account cannot burn the shared moderation budget and close chat for everyone.
+  const daily = createLimiter({ limit: Number(process.env.CHAT_DAILY_LIMIT) || 200, windowMs: 24 * 60 * 60_000 });
 
   router.get('/chat', loadMatch, async (req, res) => {
     const messages = await ChatMessage.find({ matchId: req.match._id, status: 'ok' }).sort({ createdAt: -1 }).limit(50).lean();
@@ -24,6 +26,11 @@ export function chatRoutes({ bus }) {
     if (!limit.ok) {
       res.set('Retry-After', String(Math.ceil(limit.retryAfterMs / 1000)));
       return res.status(429).json({ error: 'Slow down: 5 messages per 10 seconds', retryAfterMs: limit.retryAfterMs });
+    }
+    const today = daily.hit(req.user.id);
+    if (!today.ok) {
+      res.set('Retry-After', String(Math.ceil(today.retryAfterMs / 1000)));
+      return res.status(429).json({ error: 'You have reached today\'s chat limit', retryAfterMs: today.retryAfterMs });
     }
 
     const verdict = await moderate(text);

@@ -3,28 +3,31 @@
 const API = 'https://openrouter.ai/api/v1/chat/completions';
 
 let budgetDay = '';
-const callsToday = new Map();
+let callsToday = 0;
+// Moderation keeps this share of the daily cap for itself, so commentary and Ask traffic can
+// never leave chat without its safety check.
+const MODERATION_RESERVE = 0.2;
 
 export class BudgetError extends Error {
   code = 'LLM_BUDGET';
 }
 
-// A hard daily ceiling per purpose (commentary, moderation, ask, summary), so a spike in one
-// cannot drain the credit or starve another; above all, chat traffic cannot use up moderation.
-function takeBudget(purpose) {
+// One hard daily ceiling on all AI calls, so a traffic spike or a bug cannot drain the credit.
+export function takeBudget(purpose) {
+  if (!purpose) throw new Error('Every AI call needs a purpose');
   const today = new Date().toISOString().slice(0, 10);
   if (today !== budgetDay) {
     budgetDay = today;
-    callsToday.clear();
+    callsToday = 0;
   }
-  const used = callsToday.get(purpose) ?? 0;
   const cap = process.env.LLM_DAILY_CAP ? Number(process.env.LLM_DAILY_CAP) : 15000;
-  if (used >= cap) return false;
-  callsToday.set(purpose, used + 1);
+  const limit = purpose === 'moderation' ? cap : Math.floor(cap * (1 - MODERATION_RESERVE));
+  if (callsToday >= limit) return false;
+  callsToday += 1;
   return true;
 }
 
-export async function chatJson(messages, { purpose = 'general', timeoutMs = 8000, maxTokens = 300, temperature = 0.3 } = {}) {
+export async function chatJson(messages, { purpose, timeoutMs = 8000, maxTokens = 300, temperature = 0.3 } = {}) {
   if (!process.env.OPENROUTER_API_KEY) throw new Error('LLM is not configured');
   if (!takeBudget(purpose)) throw new BudgetError(`LLM daily cap reached for ${purpose}`);
   const res = await fetch(API, {

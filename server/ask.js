@@ -19,10 +19,12 @@ const SYSTEM = 'You answer fans\' questions about ONE cricket match. The MATCH F
 
 // Guardrails applied to whatever the model said: a refusal it admits to, or any number it
 // could not have read from the facts, turns into the standard refusal.
-export function answerFrom(facts, question, modelOutput) {
+export function answerFrom(facts, modelOutput) {
   const answer = String(modelOutput?.answer ?? '').replace(/\s+/g, ' ').trim();
   if (!answer || modelOutput.answerable === false) return { answer: REFUSAL, grounded: true };
-  if (ungroundedNumbers(answer, facts, question).length) return { answer: REFUSAL, grounded: false };
+  // Grounded against server facts only: a number the fan typed into the question proves nothing.
+  const invented = ungroundedNumbers(answer, facts);
+  if (invented.length) return { answer: REFUSAL, grounded: false, invented };
   return { answer: answer.slice(0, 600), grounded: true };
 }
 
@@ -36,8 +38,9 @@ export async function askMatch(match, question) {
       { role: 'system', content: `${SYSTEM}\n\nMATCH FACTS:\n${JSON.stringify(facts)}` },
       { role: 'user', content: JSON.stringify({ question }) },
     ], { purpose: 'ask', timeoutMs: 10_000, maxTokens: 200, temperature: 0 });
-    const result = answerFrom(facts, question, out);
-    if (!result.grounded) console.warn(`Ask: refused an answer with invented numbers: ${out.answer}`);
+    const { invented, ...result } = answerFrom(facts, out);
+    // Log only the offending numbers, never the model's free text.
+    if (invented) console.warn(`Ask: refused an answer with invented numbers: ${invented.join(', ')}`);
     return result;
   } catch (err) {
     if (process.env.OPENROUTER_API_KEY) console.warn('Ask failed:', err.message);

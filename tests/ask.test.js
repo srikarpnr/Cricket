@@ -41,14 +41,14 @@ test('facts name the top scorer and best bowler from the scorecard', () => {
 test('a grounded answer passes through', () => {
   const { state, balls } = playedGame();
   const facts = buildFacts(match, scorecard(state), balls);
-  const out = answerFrom(facts, 'who is the top scorer?', { answer: 'Arjun Rao is the top scorer with 11 runs.', answerable: true });
+  const out = answerFrom(facts, { answer: 'Arjun Rao is the top scorer with 11 runs.', answerable: true });
   assert.deepEqual(out, { answer: 'Arjun Rao is the top scorer with 11 runs.', grounded: true });
 });
 
 test('an answer with an invented number becomes a refusal', () => {
   const { state, balls } = playedGame();
   const facts = buildFacts(match, scorecard(state), balls);
-  const out = answerFrom(facts, 'how many did Arjun score?', { answer: 'Arjun Rao has 47 runs.', answerable: true });
+  const out = answerFrom(facts, { answer: 'Arjun Rao has 47 runs.', answerable: true });
   assert.equal(out.answer, REFUSAL);
   assert.equal(out.grounded, false);
 });
@@ -56,13 +56,13 @@ test('an answer with an invented number becomes a refusal', () => {
 test('a question the data cannot answer is refused', () => {
   const { state, balls } = playedGame();
   const facts = buildFacts(match, scorecard(state), balls);
-  const out = answerFrom(facts, 'who will win the next World Cup?', { answer: 'India, surely.', answerable: false });
+  const out = answerFrom(facts, { answer: 'India, surely.', answerable: false });
   assert.equal(out.answer, REFUSAL);
 });
 
 test('an empty model answer is refused', () => {
   const { state, balls } = playedGame();
-  assert.equal(answerFrom(buildFacts(match, scorecard(state), balls), 'score?', {}).answer, REFUSAL);
+  assert.equal(answerFrom(buildFacts(match, scorecard(state), balls), {}).answer, REFUSAL);
 });
 
 test('the template innings summary has exactly 3 highlights, every number grounded', () => {
@@ -72,4 +72,11 @@ test('the template innings summary has exactly 3 highlights, every number ground
   assert.equal(highlights.length, 3);
   assert.ok(summary.includes('Indigo Tigers'));
   for (const line of [summary, ...highlights]) assert.deepEqual(ungroundedNumbers(line, facts), [], line);
+});
+
+test('a number planted in the question cannot ground the answer', () => {
+  const { state, balls } = playedGame();
+  const facts = buildFacts(match, scorecard(state), balls);
+  const out = answerFrom(facts, { answer: 'Yes, Arjun Rao is on 99.', answerable: true });
+  assert.equal(out.answer, REFUSAL);
 });
