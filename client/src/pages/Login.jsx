@@ -6,7 +6,7 @@ export default function Login() {
   const { login, signup } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [mode, setMode] = useState('signin');
+  const [mode, setMode] = useState(location.state?.mode === 'signup' ? 'signup' : 'signin');
   const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);

@@ -1,6 +1,6 @@
 import { Link, Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './auth.jsx';
-import Home from './pages/Home.jsx';
+import Landing from './pages/Landing.jsx';
 import Login from './pages/Login.jsx';
 import MatchCentre from './pages/MatchCentre.jsx';
 
@@ -34,7 +34,7 @@ export default function App() {
       <Header />
       <main id="main">
         <Routes>
-          <Route path="/" element={<Home />} />
+          <Route path="/" element={<Landing />} />
           <Route path="/login" element={<Login />} />
           <Route path="/match/:id" element={<MatchCentre />} />
           <Route path="*" element={<Navigate to="/" replace />} />

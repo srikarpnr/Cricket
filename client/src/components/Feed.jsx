@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'motion/react';
 import BallToken from './BallToken.jsx';
 
 function Summary({ summary }) {
@@ -22,8 +23,16 @@ export default function Feed({ balls, summaries }) {
     <div className="feed">
       {current.map((s) => <Summary key={`${s.game}-${s.innings}`} summary={s} />)}
       <ol className="balls" aria-label="Ball by ball, newest first">
+        <AnimatePresence initial={false}>
         {newestFirst.map((b) => (
-          <li key={b.seq} className={`ball${b.wicket ? ' ball-wicket' : ''}${b.endOfOver ? ' ball-over-end' : ''}`}>
+          <motion.li
+            key={b.seq}
+            layout="position"
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 30 }}
+            className={`ball${b.wicket ? ' ball-wicket' : ''}${b.endOfOver ? ' ball-over-end' : ''}`}
+          >
             <BallToken ball={b} />
             <div className="ball-body">
               {b.commentary
@@ -34,8 +43,9 @@ export default function Feed({ balls, summaries }) {
                 {b.endOfOver && <span className="ball-over-score">{b.score.battingTeam} {b.score.runs}/{b.score.wickets}</span>}
               </p>
             </div>
-          </li>
+          </motion.li>
         ))}
+        </AnimatePresence>
       </ol>
     </div>
   );

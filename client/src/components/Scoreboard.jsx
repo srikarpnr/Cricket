@@ -1,5 +1,42 @@
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import BallToken from './BallToken.jsx';
 import { legalBalls } from '../cricket.js';
+
+const BURSTS = { four: 'Four', six: 'Six', wicket: 'Wicket' };
+
+// Broadcast-style flash for the big moments. Screen readers get these from the page's
+// announcer instead, so this stays hidden from them.
+function EventBurst({ ball }) {
+  const firstSeq = useRef(ball?.seq ?? 0);
+  const [burst, setBurst] = useState(null);
+  useEffect(() => {
+    if (!ball || ball.seq <= firstSeq.current) return undefined;
+    const kind = ball.wicket ? 'wicket' : ball.runs === 6 ? 'six' : ball.runs === 4 ? 'four' : null;
+    if (!kind) return undefined;
+    setBurst({ kind, seq: ball.seq });
+    const timer = setTimeout(() => setBurst(null), 1500);
+    return () => clearTimeout(timer);
+    // Keyed on seq: the same ball comes back as a new object when its commentary arrives.
+  }, [ball?.seq]);
+  return (
+    <AnimatePresence>
+      {burst && (
+        <motion.p
+          key={burst.seq}
+          className={`burst burst-${burst.kind}`}
+          aria-hidden="true"
+          initial={{ opacity: 0, x: -60, skewX: -14 }}
+          animate={{ opacity: 1, x: 0, skewX: -14 }}
+          exit={{ opacity: 0, x: 60, skewX: -14 }}
+          transition={{ type: 'spring', stiffness: 340, damping: 24 }}
+        >
+          {BURSTS[burst.kind]}
+        </motion.p>
+      )}
+    </AnimatePresence>
+  );
+}
 
 const STATUS_TEXT = { live: 'Live', connecting: 'Connecting', reconnecting: 'Reconnecting', offline: 'Offline' };
 
@@ -37,6 +74,7 @@ export default function Scoreboard({ snapshot, balls, status }) {
 
   return (
     <section className="board" aria-label="Scoreboard">
+      <EventBurst ball={latest} />
       <div className="board-top">
         <p className="board-match">{snapshot.match.title}</p>
         <p className={`status status-${status}`}><span className="status-dot" aria-hidden="true" />{STATUS_TEXT[status]}</p>
@@ -71,7 +109,13 @@ export default function Scoreboard({ snapshot, balls, status }) {
       <div className="over-strip">
         <span className="over-strip-label">{latest ? `Over ${latest.over + 1}` : 'Waiting for the first ball'}</span>
         <ol aria-label="Balls this over">
-          {thisOver.map((b) => <li key={b.seq}><BallToken ball={b} /></li>)}
+          <AnimatePresence initial={false}>
+            {thisOver.map((b) => (
+              <motion.li key={b.seq} initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 420, damping: 22 }}>
+                <BallToken ball={b} />
+              </motion.li>
+            ))}
+          </AnimatePresence>
         </ol>
       </div>
     </section>

@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { motion } from 'motion/react';
 
 // WAI-ARIA tabs: arrow keys move between tabs, Home/End jump to the ends.
 export default function Tabs({ tabs, active, onChange, label }) {
@@ -31,6 +32,7 @@ export default function Tabs({ tabs, active, onChange, label }) {
           onClick={() => onChange(key)}
         >
           {text}
+          {active === key && <motion.span layoutId="tab-underline" className="tab-underline" transition={{ type: 'spring', stiffness: 480, damping: 36 }} />}
         </button>
       ))}
     </div>
