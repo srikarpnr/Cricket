@@ -85,7 +85,7 @@ export function attachHub(server, bus, { matchIds }) {
   });
 
   const unsubscribe = bus.subscribe(({ type, payload }) => {
-    if (type === 'presence' || type === 'simulate') return;
+    if (type === 'presence' || type === 'simulate' || type === 'lease-released') return;
     const room = rooms.get(payload.matchId);
     if (!room?.size) return;
     // Serialise once per message, not once per fan.

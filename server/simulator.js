@@ -194,6 +194,8 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
     if (still.matchedCount !== 1 || stopped) return;
     leader = true;
     console.log(`Simulator for ${matchId}: this instance is the leader`);
+    // Bowl at once: a failover should not add a full interval to the gap between balls.
+    tick();
   }
 
   async function restart() {
@@ -203,6 +205,11 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
   }
 
   const unsubscribe = bus.subscribe((msg) => {
+    // A leader that shut down cleanly says so; followers claim the lease now instead of on their next timer.
+    if (msg.type === 'lease-released' && msg.payload.matchId === matchId && !leader) {
+      renewLease();
+      return;
+    }
     if (msg.type !== 'simulate' || msg.payload.matchId !== matchId || !leader) return;
     if (msg.payload.action === 'restart') restart().catch((err) => console.error('Restart failed:', err));
     else tick(msg.payload.outcome ?? null);
@@ -222,7 +229,10 @@ export function startSimulator({ matchId, bus, intervalMs, onBall = [] }) {
       unsubscribe();
       while (busy) await new Promise((resolve) => setTimeout(resolve, 20));
       // Hand over at once instead of making the next leader wait out the lease.
-      if (leader) await releaseLease();
+      if (leader) {
+        await releaseLease();
+        bus.publish('lease-released', { matchId });
+      }
     },
   };
 }

@@ -44,13 +44,22 @@ test('release gives back the most recent hit', () => {
   assert.equal(limiter.check('k').ok, true);
 });
 
-test('a full limiter never forgets a live counter: new keys are refused instead', () => {
+test('a full limiter makes room by dropping keys still under their limit, never a lockout', () => {
   let now = 0;
-  const limiter = createLimiter({ limit: 1, windowMs: 60_000, maxKeys: 2, now: () => now });
+  const limiter = createLimiter({ limit: 2, windowMs: 60_000, maxKeys: 3, now: () => now });
+  limiter.hit('victim');
   limiter.hit('victim');
   limiter.hit('flood-1');
-  assert.equal(limiter.hit('flood-2').ok, false, 'no room: the new key is refused');
-  assert.equal(limiter.check('victim').ok, false, 'the victim is still locked');
-  now = 60_001;
-  assert.equal(limiter.hit('flood-2').ok, true, 'expired counters make room again');
+  limiter.hit('flood-2');
+  assert.equal(limiter.hit('newcomer').ok, true, 'a new key still gets in');
+  assert.equal(limiter.check('victim').ok, false, 'the locked key is kept');
+  assert.equal(limiter.check('flood-1').ok, true, 'the oldest under-limit key made room');
+});
+
+test('a limiter full of lockouts refuses newcomers', () => {
+  const limiter = createLimiter({ limit: 1, windowMs: 60_000, maxKeys: 2, now: () => 0 });
+  limiter.hit('a');
+  limiter.hit('b');
+  assert.equal(limiter.hit('c').ok, false);
+  assert.equal(limiter.check('a').ok, false);
 });

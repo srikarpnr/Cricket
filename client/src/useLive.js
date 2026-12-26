@@ -124,6 +124,8 @@ export function useLive(matchId) {
       } catch (err) {
         const saved = recall(matchId);
         if (saved) {
+          // Resume from the saved point, so reconnecting replays every ball missed while offline.
+          lastSeq.current = saved.match.lastSeq;
           setSnapshot({ match: saved.match, scorecard: saved.scorecard });
           setBalls(saved.recent ?? []);
           setStale(saved.savedAt);

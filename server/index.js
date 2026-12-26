@@ -9,5 +9,15 @@ if (missing.length) {
 if (!process.env.OPENROUTER_API_KEY) console.warn('OPENROUTER_API_KEY is not set: AI features fall back to templates and refusals.');
 
 const port = Number(process.env.PORT) || 4000;
-await start({ port });
+const app = await start({ port });
 console.log(`Krikbuzz Live running at http://localhost:${port}`);
+
+// On redeploy or scale-down the leader hands its lease over at once, so another instance keeps
+// the match going within seconds instead of waiting for the lease to expire.
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, async () => {
+    console.log(`${signal} received, shutting down`);
+    await app.close().catch((err) => console.error('Shutdown error:', err));
+    process.exit(0);
+  });
+}

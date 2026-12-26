@@ -247,6 +247,8 @@ a { color: var(--four); }
 /* Ask */
 .ask-form { display: grid; gap: 6px; }
 .ask-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.ask-row .button:nth-child(3) { grid-column: 1 / -1; }
+.alerts { padding-top: 12px; display: grid; gap: 6px; justify-items: start; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip { border: 1.5px solid var(--rule); background: #fff; border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 0.9375rem; }
 .chip:disabled { opacity: 0.5; cursor: not-allowed; }

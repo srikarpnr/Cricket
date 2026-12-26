@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { sendNotification, setVapidDetails } from 'web-push';
-import { PushSub } from './db.js';
+import { Match, PushSub } from './db.js';
 import { createLimiter } from './limiter.js';
 
 // The server POSTs to whatever endpoint a browser hands it, so only the real push services are
@@ -64,16 +64,22 @@ export function pushRoutes() {
       return res.status(400).json({ error: 'Invalid push subscription' });
     }
     if (!limiter.hit(req.ip).ok) return res.status(429).json({ error: 'Too many subscriptions from this address' });
+    if (!(await Match.exists({ _id: matchId }))) return res.status(400).json({ error: 'No such match' });
+    // Keys are written only when the subscription is new, so someone who learns an endpoint
+    // cannot swap in their own keys and break that browser's alerts.
     await PushSub.updateOne(
       { endpoint: sub.endpoint },
-      { $set: { keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, matchId } },
+      { $set: { matchId }, $setOnInsert: { keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } } },
       { upsert: true },
     );
     res.status(201).json({ subscribed: true });
   });
 
+  // The endpoint is an unguessable capability URL issued to that browser by its push service,
+  // so knowing it is what proves ownership.
   router.post('/unsubscribe', async (req, res) => {
-    if (typeof req.body?.endpoint !== 'string') return res.status(400).json({ error: 'endpoint is required' });
+    if (!isPushEndpoint(req.body?.endpoint)) return res.status(400).json({ error: 'Invalid push endpoint' });
+    if (!limiter.hit(req.ip).ok) return res.status(429).json({ error: 'Too many requests from this address' });
     await PushSub.deleteOne({ endpoint: req.body.endpoint });
     res.status(204).end();
   });

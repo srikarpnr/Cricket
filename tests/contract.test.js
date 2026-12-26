@@ -429,3 +429,15 @@ describe('push subscriptions', () => {
     assert.equal((await api(app.base, 'POST', '/api/push/subscribe', { body: { matchId: 'demo' } })).status, 400);
   });
 });
+
+describe('push subscriptions: unsubscribe', () => {
+  test('unsubscribe only accepts a real push endpoint', async () => {
+    assert.equal((await api(app.base, 'POST', '/api/push/unsubscribe', { body: { endpoint: 'https://169.254.169.254/x' } })).status, 400);
+    assert.equal((await api(app.base, 'POST', '/api/push/unsubscribe', { body: { endpoint: 'https://fcm.googleapis.com/fcm/send/nobody' } })).status, 204);
+  });
+
+  test('subscribing to an unknown match is refused', async () => {
+    const body = { matchId: 'nope', subscription: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'x', auth: 'y' } } };
+    assert.equal((await api(app.base, 'POST', '/api/push/subscribe', { body })).status, 400);
+  });
+});

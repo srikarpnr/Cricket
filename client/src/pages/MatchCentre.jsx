@@ -11,6 +11,7 @@ import Chat from '../components/Chat.jsx';
 import Ask from '../components/Ask.jsx';
 import Scorecard from '../components/Scorecard.jsx';
 import AdminPanel from '../components/AdminPanel.jsx';
+import WicketAlerts from '../components/WicketAlerts.jsx';
 
 function useMedia(query) {
   return useSyncExternalStore(
@@ -70,7 +71,12 @@ export default function MatchCentre() {
   ].filter(Boolean);
   const active = tabs.some(([key]) => key === tab) ? tab : tabs[0][0];
   const panels = {
-    live: <Feed balls={live.balls} summaries={live.summaries} />,
+    live: (
+      <>
+        <WicketAlerts matchId={id} />
+        <Feed balls={live.balls} summaries={live.summaries} />
+      </>
+    ),
     predict: <Predict matchId={id} balls={live.balls} overs={live.snapshot.match.overs} scoredOver={live.board.over} />,
     leaders: <Leaderboard board={live.board} />,
     chat: <Chat matchId={id} messages={live.chat} />,
