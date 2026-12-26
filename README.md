@@ -2,6 +2,8 @@
 
 A real-time cricket match centre: a live scoreboard, a ball-by-ball feed with AI commentary, over-by-over predictions with a live leaderboard, moderated fan chat, and "Ask the match", which answers questions from the stored data only.
 
+**Live demo:** https://krikbuzz-live-eeyt.onrender.com (WebSocket at `wss://krikbuzz-live-eeyt.onrender.com/ws?matchId=demo`). It runs on one free Render instance in Singapore with MongoDB Atlas. Admin credentials for `POST /api/matches/demo/simulate` are shared on request.
+
 An always-live demo match (`demo`) is driven by a built-in simulator. It bowls a ball every 2.5 seconds, plays T10 games (10 overs a side) and loops forever.
 
 - Server: Node 22+, Express 5, `ws`, MongoDB (Mongoose), optional Redis pub/sub
@@ -44,12 +46,13 @@ npm run loadtest -- http://localhost:4000 50 30
 - **Contract tests** start the real server with a fast simulator and exercise the API contract below end to end: auth and roles, ball replay over REST and WebSocket, reconnect without gaps, prediction locking and double-submit races, chat rate limit and moderation (422), Ask, summaries, push subscription validation, and the login lockout.
 - **Load test**: `scripts/loadtest.js` opens N sockets (spread across several instances if you pass several URLs), then checks that every ball reached every client, in order, within 1 second. It prints the delivery delay and how far apart clients received each ball.
 
-Measured on a laptop (local MongoDB):
+Measured on a laptop (local MongoDB), and against the live link:
 
 | Setup | Clients | Missing / gaps | Delivery delay p95 / max |
 |---|---|---|---|
 | 1 instance | 50 | 0 / 0 | 5 ms / 6 ms |
 | 2 instances + Redis | 50 (25 each) | 0 / 0 | 23 ms / 23 ms |
+| Live link (Render free, Singapore), from India | 50 | 0 / 0 | 102 ms / 110 ms (includes network) |
 | Leader stopped mid-test (2 instances) | 10 | 0 / 0 | 18 ms / 18 ms, longest gap between balls 2.5 s |
 
 ## API
