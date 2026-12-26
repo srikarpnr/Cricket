@@ -6,7 +6,7 @@ import { createLimiter } from '../limiter.js';
 export const authRoutes = Router();
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Only failed logins count, so a fan who types the right password is never slowed down.
+// Only failed logins stay counted, so a fan who types the right password is never slowed down.
 const failedLogins = createLimiter({ limit: 10, windowMs: 10 * 60_000 });
 // High enough for a test script creating many fans from one machine, low enough to stop a flood.
 const signups = createLimiter({ limit: 120, windowMs: 10 * 60_000 });
@@ -44,13 +44,15 @@ authRoutes.post('/login', async (req, res) => {
   const email = String(req.body?.email ?? '').trim().toLowerCase();
   const password = String(req.body?.password ?? '');
   const key = `${req.ip}|${email}`;
-  const lock = failedLogins.check(key);
+  // The attempt is counted before the slow password check, so parallel guesses cannot all pass
+  // the limit together; a correct password hands the slot back.
+  const lock = failedLogins.hit(key);
   if (!lock.ok) return tooMany(res, lock.retryAfterMs, 'Too many wrong passwords, try again later');
   const user = password.length <= 128 ? await User.findOne({ email }) : null;
   if (!user || !(await checkPassword(password, user.passwordHash))) {
-    failedLogins.hit(key);
     return res.status(401).json({ error: 'Wrong email or password' });
   }
+  failedLogins.release(key);
   res.json({ token: signToken(user), user: publicUser(user) });
 });
 

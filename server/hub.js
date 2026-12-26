@@ -59,8 +59,17 @@ export function attachHub(server, bus, { matchIds }) {
         client.lastSeq = last?.seq ?? 0;
         send(client, JSON.stringify({ type: 'hello', matchId, lastSeq: client.lastSeq }));
       } else {
-        client.lastSeq = since;
-        const cursor = Ball.find({ matchId, seq: { $gt: since } }).sort({ seq: 1 }).lean().cursor({ batchSize: 500 });
+        // Same ceiling as GET /balls: a client further behind gets the newest balls plus a note,
+        // and can page older ones over HTTP if it wants them.
+        const replayMax = Number(process.env.WS_REPLAY_MAX) || 5000;
+        const last = await Ball.findOne({ matchId }).sort({ seq: -1 }).select('seq').lean();
+        let from = since;
+        if ((last?.seq ?? 0) - since > replayMax) {
+          from = last.seq - replayMax;
+          send(client, JSON.stringify({ type: 'replay-truncated', matchId, requestedSince: since, since: from }));
+        }
+        client.lastSeq = from;
+        const cursor = Ball.find({ matchId, seq: { $gt: from } }).sort({ seq: 1 }).lean().cursor({ batchSize: 500 });
         for await (const doc of cursor) {
           if (ws.readyState !== WebSocket.OPEN) break;
           deliver(client, { seq: doc.seq, data: JSON.stringify(ballMessage(doc)) });

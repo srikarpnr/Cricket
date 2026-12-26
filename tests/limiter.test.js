@@ -35,3 +35,11 @@ test('a blocked hit is not counted, and check does not record', () => {
   now = 1_001;
   assert.equal(limiter.check('k').ok, true);
 });
+
+test('release gives back the most recent hit', () => {
+  const limiter = createLimiter({ limit: 1, windowMs: 1_000, now: () => 0 });
+  limiter.hit('k');
+  assert.equal(limiter.check('k').ok, false);
+  limiter.release('k');
+  assert.equal(limiter.check('k').ok, true);
+});

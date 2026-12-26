@@ -19,7 +19,9 @@ const clientDir = path.resolve(import.meta.dirname, '../client');
 function buildApp({ bus }) {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // X-Forwarded-For is client-controlled unless a real proxy (Render, Nginx) overwrites it, so it
+  // is trusted only when TRUST_PROXY says how many proxy hops sit in front of us.
+  if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
   app.use(express.json({ limit: '32kb' }));
 
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

@@ -10,6 +10,7 @@ export async function startTestServer() {
     ADMIN_PASSWORD: 'admin-pass-123',
     NODE_ENV: 'test',
     SIM_INTERVAL_MS: '150',
+    WS_REPLAY_MAX: '50',
     OPENROUTER_API_KEY: '',
   });
   await mongoose.connect(process.env.MONGODB_URI);

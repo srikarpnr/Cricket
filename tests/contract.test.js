@@ -352,3 +352,41 @@ describe('commentary', () => {
     assert.equal(stored.commentary, line.text);
   });
 });
+
+describe('abuse limits', () => {
+  test('parallel wrong passwords cannot slip past the lockout', async () => {
+    const fan = await signupFan(app.base, 'Parallel');
+    const tries = await Promise.all(Array.from({ length: 15 }, (_, i) => api(app.base, 'POST', '/api/auth/login', { body: { email: fan.user.email, password: `nope-${i}` } })));
+    assert.ok(tries.filter((r) => r.status === 401).length <= 10);
+    assert.ok(tries.some((r) => r.status === 429));
+  });
+
+  test('a successful login does not use up the failure allowance', async () => {
+    const fan = await signupFan(app.base, 'Regular');
+    for (let i = 0; i < 12; i += 1) {
+      assert.equal((await api(app.base, 'POST', '/api/auth/login', { body: { email: fan.user.email, password: 'password-123' } })).status, 200);
+    }
+  });
+
+  test('X-Forwarded-For is ignored unless TRUST_PROXY is set', async () => {
+    const fan = await signupFan(app.base, 'Spoofer');
+    for (let i = 0; i < 10; i += 1) {
+      const forged = { 'X-Forwarded-For': `10.0.0.${i}` };
+      await fetch(`${app.base}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...forged }, body: JSON.stringify({ email: fan.user.email, password: 'bad' }) });
+    }
+    const res = await api(app.base, 'POST', '/api/auth/login', { body: { email: fan.user.email, password: 'password-123' } });
+    assert.equal(res.status, 429);
+  });
+
+  test('a websocket replay from far back is capped and says so', async () => {
+    await waitForBalls(60);
+    const lastSeq = (await api(app.base, 'GET', '/api/matches')).body.matches[0].lastSeq;
+    const sock = openSocket(`${app.wsBase}/ws?matchId=demo&since=0`);
+    const msgs = await sock.waitFor((m) => ballsOf(m).length >= 5);
+    sock.ws.close();
+    assert.equal(msgs[0].type, 'replay-truncated');
+    assert.equal(msgs[0].requestedSince, 0);
+    assert.ok(msgs[0].since >= lastSeq - 50);
+    assert.equal(ballsOf(msgs)[0].seq, msgs[0].since + 1);
+  });
+});

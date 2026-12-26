@@ -24,8 +24,15 @@ export function createLimiter({ limit, windowMs, now = Date.now }) {
     return result;
   }
 
+  function release(key) {
+    const list = recent(key);
+    list.pop();
+    if (list.length) hits.set(key, list);
+    else hits.delete(key);
+  }
+
   const sweep = setInterval(() => { for (const key of hits.keys()) recent(key); }, 60_000);
   sweep.unref();
 
-  return { check, hit };
+  return { check, hit, release };
 }
