@@ -9,6 +9,8 @@ import { startSimulator } from './simulator.js';
 import { demoMatch } from './teams.js';
 import { authRoutes, seedAdmin } from './routes/auth.js';
 import { matchRoutes } from './routes/matches.js';
+import { predictionRoutes } from './routes/predictions.js';
+import { scoreOver } from './predictions.js';
 
 const clientDir = path.resolve(import.meta.dirname, '../client');
 
@@ -21,6 +23,7 @@ function buildApp({ bus }) {
   app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
   app.use('/api/auth', authRoutes);
   app.use('/api/matches', matchRoutes({ bus }));
+  app.use('/api/matches/:id', predictionRoutes);
 
   app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
   app.use('/api', (err, req, res, next) => {
@@ -60,7 +63,12 @@ export async function start({ port }) {
   const vite = await serveClient(app);
   const server = http.createServer(app);
   const hub = attachHub(server, bus, { matchIds: (await Match.find().select('_id').lean()).map((m) => m._id) });
-  const simulator = startSimulator({ matchId: 'demo', bus, intervalMs: Number(process.env.SIM_INTERVAL_MS) || 2500 });
+  const simulator = startSimulator({
+    matchId: 'demo',
+    bus,
+    intervalMs: Number(process.env.SIM_INTERVAL_MS) || 2500,
+    onBall: [(ball) => scoreOver(bus, ball)],
+  });
   await simulator.ready;
   await new Promise((resolve) => server.listen(port, resolve));
 

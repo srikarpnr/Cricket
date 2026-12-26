@@ -1,7 +1,8 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
-import { User } from '../server/db.js';
+import { Prediction, User } from '../server/db.js';
+import { scoreOver } from '../server/predictions.js';
 import { api, ballsOf, loginAdmin, openSocket, signupFan, startTestServer } from './helpers.js';
 
 let app;
@@ -210,5 +211,89 @@ describe('auth hardening', () => {
     }
     const locked = await api(app.base, 'POST', '/api/auth/login', { body: { email: fan.user.email, password: 'password-123' } });
     assert.equal(locked.status, 429);
+  });
+});
+
+async function openOver() {
+  for (;;) {
+    const { body } = await api(app.base, 'GET', '/api/matches');
+    const { nextOver, overs } = body.matches.find((m) => m.id === 'demo');
+    if (nextOver.over + 2 < overs) return { innings: nextOver.innings, over: nextOver.over + 2 };
+    if (nextOver.innings === 1) return { innings: 2, over: 2 };
+    await sleep(200);
+  }
+}
+
+describe('predictions', () => {
+  test('a fan can predict an over that has not started: 201', async () => {
+    const fan = await signupFan(app.base);
+    const target = await openOver();
+    const res = await api(app.base, 'POST', '/api/matches/demo/predictions', { token: fan.token, body: { ...target, bucket: '6-10' } });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.prediction.bucket, '6-10');
+    assert.equal(res.body.prediction.status, 'pending');
+  });
+
+  test('two predictions for the same over sent at once: exactly one wins', async () => {
+    const fan = await signupFan(app.base);
+    const target = await openOver();
+    const send = (bucket) => api(app.base, 'POST', '/api/matches/demo/predictions', { token: fan.token, body: { ...target, bucket } });
+    const statuses = (await Promise.all([send('0-5'), send('11+')])).map((r) => r.status).sort();
+    assert.deepEqual(statuses, [201, 409]);
+  });
+
+  test('an over that has started is locked: 409', async () => {
+    const fan = await signupFan(app.base);
+    const last = (await api(app.base, 'GET', '/api/matches/demo/balls?since=0')).body.balls.at(-1);
+    const res = await api(app.base, 'POST', '/api/matches/demo/predictions', { token: fan.token, body: { innings: last.innings, over: last.over, bucket: '0-5' } });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.code, 'OVER_LOCKED');
+  });
+
+  test('bad input is 400 and no token is 401', async () => {
+    const fan = await signupFan(app.base);
+    const target = await openOver();
+    const post = (body, token = fan.token) => api(app.base, 'POST', '/api/matches/demo/predictions', { token, body });
+    assert.equal((await post({ ...target, bucket: '7-9' })).status, 400);
+    assert.equal((await post({ ...target, over: 99, bucket: '0-5' })).status, 400);
+    assert.equal((await post({ innings: 'one', over: target.over, bucket: '0-5' })).status, 400);
+    assert.equal((await post({ ...target, bucket: '0-5' }, null)).status, 401);
+  });
+
+  test('after the over is bowled the prediction is scored and the fan shows on the leaderboard', async () => {
+    const fan = await signupFan(app.base, 'Scorer');
+    const target = await openOver();
+    assert.equal((await api(app.base, 'POST', '/api/matches/demo/predictions', { token: fan.token, body: { ...target, bucket: '6-10' } })).status, 201);
+    let mine;
+    for (let i = 0; i < 150; i += 1) {
+      mine = (await api(app.base, 'GET', '/api/matches/demo/predictions/me', { token: fan.token })).body.predictions[0];
+      if (mine.status !== 'pending') break;
+      await sleep(100);
+    }
+    assert.ok(['scored', 'void'].includes(mine.status), `still ${mine.status}`);
+    if (mine.status === 'void') return; // innings ended before the over; covered by the unit rules
+    assert.ok([0, 3, 10].includes(mine.points));
+    assert.ok(Number.isInteger(mine.actualRuns));
+    const board = (await api(app.base, 'GET', '/api/matches/demo/leaderboard')).body.leaderboard;
+    const row = board.find((r) => r.userId === fan.user.id);
+    assert.ok(row, 'fan missing from leaderboard');
+    assert.equal(row.points, mine.points);
+    assert.equal(row.predictions, 1);
+  });
+
+  test('a prediction stored after the over began is voided at scoring', async () => {
+    const fan = await signupFan(app.base, 'Late');
+    const ball = (await api(app.base, 'GET', '/api/matches/demo/balls?since=0')).body.balls.find((b) => b.endOfOver && !b.endOfInnings);
+    await Prediction.create({ matchId: 'demo', game: ball.game, innings: ball.innings, over: ball.over, bucket: '0-5', userId: fan.user.id, userName: 'Late', createdAt: new Date() });
+    await scoreOver({ publish() {} }, { ...ball, ts: new Date(ball.ts) });
+    const stored = await Prediction.findOne({ userId: fan.user.id }).lean();
+    assert.equal(stored.status, 'void');
+  });
+
+  test('GET /leaderboard is public and ranked by points', async () => {
+    const res = await api(app.base, 'GET', '/api/matches/demo/leaderboard');
+    assert.equal(res.status, 200);
+    const points = res.body.leaderboard.map((r) => r.points);
+    assert.deepEqual(points, [...points].sort((a, b) => b - a));
   });
 });
